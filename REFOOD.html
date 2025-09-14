@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Refood — Demo (imágenes en ofertas y mapa)</title>
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Bootstrap -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet"/>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+  <style>
+    :root{
+      --accent:#ff4d3f;
+      --muted:#6b7280;
+      --card:#fff;
+      --bg:#fafafa;
+      --shadow: 0 8px 28px rgba(16,24,40,0.08);
+      --max-width:460px;
+      --radius:14px;
+    }
+    html,body{height:100%;margin:0;font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; background:linear-gradient(180deg,#fff,#fbfbfb)}
+    .app-shell{max-width:var(--max-width);margin:0 auto;min-height:100vh;background:transparent}
+    header.appbar{position:sticky;top:0;background:linear-gradient(180deg,rgba(255,255,255,0.96),rgba(255,255,255,0.9));padding:12px;display:flex;align-items:center;gap:12px;z-index:20;border-bottom:1px solid rgba(0,0,0,0.03);backdrop-filter: blur(6px);}
+    .logo {font-weight:800;color:var(--accent);font-size:28px;letter-spacing:-0.02em}
+    .search {flex:1;display:flex;align-items:center;gap:8px;background:#fff;padding:8px;border-radius:12px;box-shadow:var(--shadow);border:1px solid rgba(0,0,0,0.03)}
+    .search input{border:0;outline:0;font-size:15px;width:100%}
+    .icon-btn{width:44px;height:44px;border-radius:10px;background:var(--card);display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow)}
+    main{padding:12px}
+    .section-title{font-size:18px;font-weight:700;margin:10px 2px}
+    .card-offer{background:var(--card);border-radius:16px;overflow:hidden;box-shadow:var(--shadow);margin-bottom:12px;border:1px solid rgba(0,0,0,0.03);}
+    .card-offer .media{height:150px;background-size:cover;background-position:center;display:flex;align-items:flex-end;padding:10px}
+    .card-body{padding:12px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+    .card-meta{flex:1}
+    .card-meta .title{font-weight:700;font-size:15px}
+    .card-meta .subtitle{color:var(--muted);font-size:13px;margin-top:4px}
+    .price-block{text-align:right;min-width:98px}
+    .price-old{font-size:12px;color:var(--muted);text-decoration:line-through}
+    .price-new{font-weight:800;color:var(--accent);font-size:18px;margin-top:4px}
+    .badge-time{display:inline-block;background:#dff6ea;color:#1f7a4b;padding:6px 8px;border-radius:999px;font-weight:700;font-size:12px;margin-left:6px}
+    .btn-primary-app{background:var(--accent);border:0;color:#fff;padding:8px 12px;border-radius:10px;font-weight:700;box-shadow:0 6px 18px rgba(255,77,63,0.16)}
+    .mini-muted{font-size:12px;color:var(--muted)}
+    #map {height:320px;border-radius:14px;overflow:hidden;margin-bottom:14px}
+    .panel{background:var(--card);padding:12px;border-radius:12px;box-shadow:var(--shadow);margin-bottom:12px;border:1px solid rgba(0,0,0,0.03)}
+    .surprise-wrap{perspective:1000px}
+    .flip-inner{transition:transform 0.8s;transform-style:preserve-3d;position:relative}
+    .flip-inner.flipped{transform:rotateY(180deg)}
+    .flip-face{position:absolute;inset:0;backface-visibility:hidden;border-radius:12px;padding:12px;display:flex;flex-direction:column;justify-content:center}
+    .flip-front{background:linear-gradient(135deg,#fff6f5,#fff);border:1px solid rgba(0,0,0,0.02)}
+    .flip-back{transform:rotateY(180deg);background:linear-gradient(180deg,#fff,#f7fffa);border:1px solid rgba(0,0,0,0.03)}
+    footer{padding:18px;text-align:center;color:var(--muted);font-size:13px}
+    @media (max-width:420px){ .card-offer .media{height:120px} .logo{font-size:24px}}
+    /* Marker image style used inside popup */
+    .popup-thumb {width:120px;height:80px;object-fit:cover;border-radius:8px;border:1px solid rgba(0,0,0,0.06);display:block;margin-bottom:6px}
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="appbar">
+      <div style="display:flex;flex-direction:column">
+        <div class="logo">Refood</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:2px">Pereira — Demo piloto</div>
+      </div>
+
+      <div class="search" onclick="focusSearch()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M21 21l-4.35-4.35" stroke="#9CA3AF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="11" cy="11" r="6" stroke="#9CA3AF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <input id="searchTop" placeholder="Buscar ofertas, barrio, comida…" />
+      </div>
+
+      <button class="icon-btn" title="Carrito" onclick="openCart()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M6 6h15l-1.5 9h-12z" stroke="#111" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9" cy="20" r="1" fill="#111"/><circle cx="19" cy="20" r="1" fill="#111"/></svg>
+      </button>
+    </header>
+
+    <main>
+      <div style="display:flex;gap:8px;align-items:center;margin:6px 0 12px 0">
+        <div class="panel" style="flex:1;display:flex;align-items:center;gap:8px">
+          <div style="width:54px;height:54px;border-radius:12px;background:linear-gradient(135deg,#fff3f1,var(--accent));display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff">🍽</div>
+          <div>
+            <div style="font-weight:800">Ahorra hoy</div>
+            <div class="mini-muted" style="margin-top:2px">Cajas sorpresa con hasta 50% off</div>
+          </div>
+        </div>
+        <button class="btn-primary-app" onclick="openLogin()">Entrar</button>
+      </div>
+
+      <div class="section-title">Ofertas destacadas</div>
+
+      <div id="offers-list">
+        <!-- filled by JS -->
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px">
+        <div class="section-title" style="margin:0">Mapa — Pereira</div>
+        <button class="btn btn-sm" onclick="showMapFull()">Ver mapa</button>
+      </div>
+
+      <div id="map"></div>
+
+      <div class="section-title">Panel</div>
+      <div class="panel" style="display:flex;gap:8px;align-items:center">
+        <div style="flex:1">
+          <div style="font-weight:800" id="panel-user">Invitado</div>
+          <div class="mini-muted">Crea una cuenta para ver más</div>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-outline-secondary btn-sm" onclick="openLogin()">Iniciar</button>
+          <button class="btn btn-outline-secondary btn-sm" onclick="demoFill()">Cargar demo</button>
+        </div>
+      </div>
+
+      <div class="section-title">Preguntas frecuentes</div>
+      <div class="panel">
+        <div style="font-weight:700">¿Qué es una caja sorpresa?</div>
+        <div class="mini-muted" style="margin-top:6px">Caja con comidas del día. El restaurante se mantiene anónimo hasta completar la compra.</div>
+      </div>
+    </main>
+
+    <footer>
+      Refood — Demo piloto • Imágenes para mapa y ofertas • Sin backend
+    </footer>
+  </div>
+
+  <!-- Modals -->
+  <div class="modal fade" id="modalLogin" tabindex="-1">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header"><h5>Iniciar / Registrar</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+          <form id="formAuth">
+            <div class="mb-2"><label class="form-label">Nombre</label><input id="authName" class="form-control" required/></div>
+            <div class="mb-2"><label class="form-label">Tipo</label><select id="authRole" class="form-select"><option value="consumer">Consumidor</option><option value="restaurant">Restaurante</option></select></div>
+            <div id="restFields" style="display:none">
+              <div class="mb-2"><label class="form-label">Nombre del local</label><input id="authRestName" class="form-control"/></div>
+              <div class="mb-2"><label class="form-label">Latitud</label><input id="authLat" class="form-control" placeholder="4.81333"/></div>
+              <div class="mb-2"><label class="form-label">Longitud</label><input id="authLng" class="form-control" placeholder="-75.69417"/></div>
+              <div class="mb-2"><label class="form-label">Imagen del local (URL)</label><input id="authImage" class="form-control" placeholder="https://..."/></div>
+            </div>
+            <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
+              <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Cerrar</button>
+              <button class="btn btn-primary-app" type="submit">Entrar</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="modalOffer" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header"><h5 id="offer-title-modal">Oferta</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body" id="offer-modal-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="modalBuy" tabindex="-1">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header"><h5>Reservar & Pagar</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body" id="buy-body"></div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;padding:12px">
+          <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button class="btn btn-primary-app" id="confirm-pay-btn">Pagar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal fade" id="modalReveal" tabindex="-1">
+    <div class="modal-dialog modal-md modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header"><h5>¡Sorpresa desbloqueada!</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body surprise-wrap">
+          <div id="flipInner" class="flip-inner">
+            <div class="flip-face flip-front">
+              <div style="text-align:center"><div style="font-weight:800;font-size:18px">Preparando tu caja…</div><div class="mini-muted" style="margin-top:8px">Un momento</div></div>
+            </div>
+            <div class="flip-face flip-back">
+              <div>
+                <div style="font-weight:800" id="revealed-rest">Restaurante: —</div>
+                <div class="mini-muted" id="revealed-neigh">Barrio · distancia</div>
+                <div style="margin-top:8px;font-weight:700">Contenido</div>
+                <div id="revealed-content" class="mini-muted" style="margin-top:6px"></div>
+                <div style="margin-top:12px">
+                  <label class="form-label">Valoración</label>
+                  <select id="revealed-rating" class="form-select">
+                    <option value="5">5 ★ Excelente</option><option value="4">4 ★ Muy bien</option><option value="3">3 ★ Bien</option><option value="2">2 ★ Regular</option><option value="1">1 ★ Malo</option>
+                  </select>
+                  <textarea id="revealed-comment" class="form-control mt-2" rows="2" placeholder="Comentario (opcional)"></textarea>
+                  <div style="display:flex;justify-content:flex-end;margin-top:8px"><button class="btn btn-primary-app" id="save-review-btn">Guardar</button></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>  
+    </div>
+  </div>
+
+<script>
+/* Refood demo con imágenes en ofertas y mapa */
+const LS = {
+  USERS: 'refood_users_v1',
+  RESTS: 'refood_rests_v1',
+  OFFERS: 'refood_offers_v1',
+  PURCHASES: 'refood_purchases_v1',
+  RATINGS: 'refood_ratings_v1',
+  SESSION: 'refood_session_v1'
+};
+const pereira = {lat:4.813333, lng:-75.694167};
+
+function uid(pref='id'){ return pref+'_'+Math.random().toString(36).slice(2,9); }
+function save(k,v){ localStorage.setItem(k, JSON.stringify(v)); }
+function load(k,def=null){ const v=localStorage.getItem(k); return v ? JSON.parse(v) : def; }
+function money(n){ if(typeof n !== 'number') n=Number(n)||0; return 'COP ' + n.toLocaleString('es-CO'); }
+
+function ensureData(){
+  if(!load(LS.RESTS)){
+    const rests = [
+      // each restaurant has imageThumb (for marker) and imageLarge (for popups/gallery)
+      { id: uid('r'), name:'Restaurante sorpresa', lat:4.8140, lng:-75.6928, neighborhood:'Centro', description:'Comida casera', imageThumb:'https://images.unsplash.com/photo-1604908177522-8c9e9a9d0f75?w=400&q=60&auto=format&fit=crop', imageLarge:'https://images.unsplash.com/photo-1604908177522-8c9e9a9d0f75?w=1200&q=60&auto=format&fit=crop' },
+      { id: uid('r'), name:'Taco Delicioso', lat:4.8112, lng:-75.6938, neighborhood:'Cuba', description:'Tacos y antojos', imageThumb:'https://images.unsplash.com/photo-1550547660-d9450f859349?w=400&q=60&auto=format&fit=crop', imageLarge:'https://images.unsplash.com/photo-1550547660-d9450f859349?w=1200&q=60&auto=format&fit=crop' },
+      { id: uid('r'), name:'Café La Esquina', lat:4.8180, lng:-75.6955, neighborhood:'La Pradera', description:'Cafetería y postres', imageThumb:'https://images.unsplash.com/photo-1541446654331-7a5a5a2d4b5f?w=400&q=60&auto=format&fit=crop', imageLarge:'https://images.unsplash.com/photo-1541446654331-7a5a5a2d4b5f?w=1200&q=60&auto=format&fit=crop' }
+    ];
+    save(LS.RESTS, rests);
+  }
+
+  if(!load(LS.OFFERS)){
+    const rests = load(LS.RESTS);
+    const offers = [
+      { id: uid('o'), restId: rests[0].id, title:'Caja mediana — Almuerzo', hint:'Arroz, proteína y postre', image:'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQEZ3EAW-K-CmJg8KSyjs03YPoxZw-EzsGu0Q&s', time:'20-35 min', priceOriginal:75000, discount:40, qty:4, content:'Arroz, pollo al horno, ensalada, postre', created:Date.now()-3600000 },
+      { id: uid('o'), restId: rests[1].id, title:'Sorpresa de tacos', hint:'2 tacos + guarnición', image:'https://thumbs.dreamstime.com/b/tres-deliciosos-tacos-servidos-en-tablas-de-madera-con-queso-cilantro-fresco-rellenado-carne-comida-popular-mexicana-para-el-384818295.jpg', time:'15-25 min', priceOriginal:60000, discount:35, qty:3, content:'2 tacos, salsa, guarnición', created:Date.now()-7200000 },
+      { id: uid('o'), restId: rests[2].id, title:'Sorpresa dulce', hint:'Postres y café', image:'https://media.istockphoto.com/id/519870312/es/foto/pastel-de-chocolate-con-nueces-y-una-taza-de-caf%C3%A9.jpg?s=612x612&w=0&k=20&c=OANyVXI9X28DFejryyq4_bsxuVB9PmsQpnQvQfcDa2A=', time:'10-20 min', priceOriginal:25000, discount:50, qty:5, content:'Porciones de torta, galletas y café', created:Date.now()-1800000 },
+      // add an extra local/landmark-like offer to show location image feel
+      { id: uid('o'), restId: rests[0].id, title:'Caja express — Cena', hint:'Rápida y abundante', image:'https://img.freepik.com/foto-gratis/primer-plano-deliciosa-comida-hamburguesa_23-2151434076.jpg', time:'25-40 min', priceOriginal:45000, discount:30, qty:2, content:'Carne guisada, papas, ensalada', created:Date.now()-900000 }
+    ];
+    save(LS.OFFERS, offers);
+  }
+
+  if(!load(LS.USERS)) save(LS.USERS, []);
+  if(!load(LS.PURCHASES)) save(LS.PURCHASES, []);
+  if(!load(LS.RATINGS)) save(LS.RATINGS, []);
+}
+ensureData();
+
+/* Map */
+let map;
+function initMap(){
+  map = L.map('map', { zoomControl:true }).setView([pereira.lat, pereira.lng], 13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{ attribution:'© OpenStreetMap contributors' }).addTo(map);
+  refreshMarkers();
+  // geolocation (optional)
+  if(navigator.geolocation){
+    navigator.geolocation.getCurrentPosition(p=>{
+      const lat=p.coords.latitude, lng=p.coords.longitude;
+      L.circle([lat,lng], {radius:80, color:'#2b6f44'}).addTo(map);
+    }, ()=>{});
+  }
+}
+
+/* Markers with thumbnails */
+function refreshMarkers(){
+  if(!map) return;
+  // remove existing markers array
+  if(map._markersArray){
+    map._markersArray.forEach(m => map.removeLayer(m));
+  }
+  map._markersArray = [];
+  const offers = load(LS.OFFERS, []);
+  const rests = load(LS.RESTS, []);
+  offers.forEach(o => {
+    if(o.qty <= 0) return;
+    const r = rests.find(rr => rr.id === o.restId) || {};
+    const lat = r.lat || pereira.lat, lng = r.lng || pereira.lng;
+
+    // create custom icon using restaurant thumb if available
+    const icon = L.icon({
+      iconUrl: r.imageThumb || o.image || 'https://images.unsplash.com/photo-1544025162-d76694265947?w=400&q=60&auto=format&fit=crop',
+      iconSize: [46,46],
+      className: 'marker-thumb',
+      iconAnchor: [23,46],
+      popupAnchor: [0,-46]
+    });
+
+    const marker = L.marker([lat,lng], { icon }).addTo(map);
+    // nice popup with image and button
+    const popupHtml = `
+      <div style="width:220px">
+        <img src="${r.imageLarge || o.image}" class="popup-thumb" />
+        <div style="font-weight:700">${r.name || 'Anónimo'}</div>
+        <div class="mini-muted" style="margin-top:4px">${r.neighborhood || ''}</div>
+        <div style="margin-top:8px;display:flex;gap:6px;justify-content:flex-end">
+          <button class="btn btn-sm btn-outline-secondary" onclick="openOfferFromMarker('${o.id}')">Ver oferta</button>
+        </div>
+      </div>
+    `;
+    marker.bindPopup(popupHtml);
+    map._markersArray.push(marker);
+  });
+}
+
+/* Render offers as cards (with big images) */
+function renderOffers(){
+  const container = document.getElementById('offers-list');
+  container.innerHTML = '';
+  const q = (document.getElementById('searchTop').value || '').toLowerCase().trim();
+  const offers = load(LS.OFFERS, []).filter(o => o.qty > 0);
+  const rests = load(LS.RESTS, []);
+
+  let list = offers.filter(o => {
+    const r = rests.find(rr => rr.id === o.restId) || {};
+    const text = (o.title + ' ' + o.hint + ' ' + (r.name||'') + ' ' + (r.neighborhood||'')).toLowerCase();
+    return text.includes(q);
+  });
+
+  list.sort((a,b) => b.created - a.created);
+
+  list.forEach(o => {
+    const r = rests.find(rr => rr.id === o.restId) || {};
+    const priceNow = Math.round(o.priceOriginal * (1 - (o.discount||0)/100));
+    const card = document.createElement('div');
+    card.className = 'card-offer';
+    card.innerHTML = `
+      <div class="media" style="background-image:url('${o.image || r.imageLarge || 'https://images.unsplash.com/photo-1544025162-d76694265947?w=1200&q=60&auto=format&fit=crop'}')">
+        <div style="background:rgba(0,0,0,0.35);padding:6px 10px;border-radius:8px;color:#fff;margin-left:auto">${o.qty} cajas</div>
+      </div>
+      <div class="card-body">
+        <div class="card-meta">
+          <div class="title">${o.title}</div>
+          <div class="subtitle">${o.hint} · ${r.neighborhood || 'Pereira'}</div>
+        </div>
+        <div class="price-block">
+          <div class="price-old">${money(o.priceOriginal)}</div>
+          <div class="price-new">${money(priceNow)}</div>
+          <div style="margin-top:6px;display:flex;align-items:center;justify-content:flex-end">
+            <span class="badge-time">${o.time || '20-30 min'}</span>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;padding:10px">
+        <button class="btn btn-outline-secondary btn-sm" onclick="openOfferModal('${o.id}')">Detalles</button>
+        <button class="btn-primary-app" onclick="startReserve('${o.id}')">Reservar</button>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+/* Offer modal; includes larger image + rest gallery thumbnail */
+function openOfferModal(offerId){
+  const offers = load(LS.OFFERS, []);
+  const rests = load(LS.RESTS, []);
+  const o = offers.find(x=>x.id===offerId);
+  if(!o) return alert('Oferta no encontrada');
+  const r = rests.find(rr=>rr.id===o.restId) || {};
+  document.getElementById('offer-title-modal').innerText = o.title;
+  document.getElementById('offer-modal-body').innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div style="height:240px;background-image:url('${o.image || r.imageLarge}');background-size:cover;border-radius:10px"></div>
+      <div style="font-weight:800">${o.title}</div>
+      <div class="mini-muted">${o.hint} · ${r.neighborhood || 'Pereira'}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div>
+          <div class="mini-muted">Precio original</div><div style="font-weight:800">${money(o.priceOriginal)}</div>
+        </div>
+        <div>
+          <div class="mini-muted">Ahora</div><div style="font-weight:800;color:var(--accent)">${money(Math.round(o.priceOriginal*(1-(o.discount||0)/100)))}</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <img src="${r.imageThumb || o.image}" style="width:86px;height:64px;object-fit:cover;border-radius:8px;border:1px solid rgba(0,0,0,0.06)"/>
+        <div style="flex:1">
+          <div style="font-weight:700">${r.name || 'Anónimo'}</div>
+          <div class="mini-muted">${r.description || ''}</div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
+        <button class="btn-primary-app" onclick="startReserve('${o.id}')">Reservar</button>
+      </div>
+    </div>
+  `;
+  new bootstrap.Modal(document.getElementById('modalOffer')).show();
+}
+
+/* When marker popup's "Ver oferta" is clicked (popup uses onclick inline) */
+window.openOfferFromMarker = function(offerId){
+  // close all popups first
+  map.closePopup();
+  openOfferModal(offerId);
+}
+
+/* Reservation / payment (simulated) */
+let _currentOfferId = null;
+function startReserve(offerId){
+  const session = load(LS.SESSION);
+  if(!session || !session.userId){
+    openLogin();
+    return;
+  }
+  const user = load(LS.USERS, []).find(u=>u.id===session.userId);
+  if(!user || user.role !== 'consumer'){
+    alert('Debes iniciar sesión como consumidor para reservar.');
+    openLogin();
+    return;
+  }
+  const offer = load(LS.OFFERS, []).find(o=>o.id===offerId);
+  if(!offer || offer.qty <= 0) return alert('Oferta no disponible');
+  _currentOfferId = offerId;
+  const priceNow = Math.round(offer.priceOriginal*(1-(offer.discount||0)/100));
+  document.getElementById('buy-body').innerHTML = `
+    <div>
+      <div style="font-weight:800">${offer.title}</div>
+      <div class="mini-muted">${offer.hint}</div>
+      <div style="margin-top:6px"><strong>Precio:</strong> ${money(priceNow)}</div>
+      <div style="margin-top:6px"><strong>Tu saldo:</strong> ${money(user.wallet || 0)}</div>
+      <div class="mini-muted" style="margin-top:8px">Pago simulado. En una app real integrarías pasarela.</div>
+    </div>
+  `;
+  const m = new bootstrap.Modal(document.getElementById('modalBuy'));
+  m.show();
+  document.getElementById('confirm-pay-btn').onclick = () => {
+    m.hide();
+    processPayment(user.id, offerId, priceNow);
+  };
+}
+
+function processPayment(userId, offerId, amount){
+  const users = load(LS.USERS, []);
+  const user = users.find(u=>u.id===userId);
+  const offers = load(LS.OFFERS, []);
+  const offer = offers.find(o=>o.id===offerId);
+  if(!offer || offer.qty <= 0) return alert('Oferta no disponible');
+  if(!user.wallet) user.wallet = 0;
+  if(user.wallet < amount) user.wallet += (amount - user.wallet);
+  user.wallet -= amount;
+  user.points = (user.points || 0) + 10;
+
+  const purchases = load(LS.PURCHASES, []);
+  const p = { id: uid('p'), userId, offerId, restId: offer.restId, amount, created:Date.now(), revealed:false };
+  purchases.push(p);
+  save(LS.PURCHASES, purchases);
+
+  offer.qty = Math.max(0, offer.qty - 1);
+  save(LS.OFFERS, offers);
+  save(LS.USERS, users);
+
+  renderOffers(); refreshMarkers();
+  showReveal(p.id);
+}
+
+/* Reveal animation + rating */
+function showReveal(purchaseId){
+  const purchases = load(LS.PURCHASES, []);
+  const p = purchases.find(x=>x.id===purchaseId);
+  if(!p) return;
+  const modalReveal = new bootstrap.Modal(document.getElementById('modalReveal'));
+  document.getElementById('flipInner').classList.remove('flipped');
+  modalReveal.show();
+  setTimeout(()=>{
+    document.getElementById('flipInner').classList.add('flipped');
+    const offer = load(LS.OFFERS).find(o=>o.id===p.offerId) || {};
+    const rest = (load(LS.RESTS).find(r=>r.id===p.restId) || {});
+    document.getElementById('revealed-rest').innerText = 'Restaurante: ' + (rest.name || 'Anónimo');
+    document.getElementById('revealed-neigh').innerText = (rest.neighborhood || 'Pereira');
+    document.getElementById('revealed-content').innerText = offer.content || 'Contenido variado';
+    const purchases2 = load(LS.PURCHASES); const pu = purchases2.find(pp=>pp.id===purchaseId); if(pu){ pu.revealed = true; save(LS.PURCHASES, purchases2); }
+  }, 1200);
+
+  document.getElementById('save-review-btn').onclick = () => {
+    const stars = Number(document.getElementById('revealed-rating').value || 5);
+    const comment = document.getElementById('revealed-comment').value || '';
+    saveRating(p.restId, p.userId, stars, comment, p.offerId);
+    alert('Gracias por tu valoración!');
+    modalReveal.hide();
+  };
+}
+
+/* Ratings */
+function saveRating(restId, userId, stars, comment, offerId){
+  const ratings = load(LS.RATINGS, []);
+  ratings.push({ id: uid('rt'), restId, userId, stars, comment, offerId, created:Date.now() });
+  save(LS.RATINGS, ratings);
+}
+
+/* Auth and demo users */
+function openLogin(){ new bootstrap.Modal(document.getElementById('modalLogin')).show(); }
+document.getElementById('authRole').addEventListener('change', e => {
+  document.getElementById('restFields').style.display = e.target.value === 'restaurant' ? '' : 'none';
+});
+document.getElementById('formAuth').addEventListener('submit', function(ev){
+  ev.preventDefault();
+  const name = document.getElementById('authName').value.trim();
+  const role = document.getElementById('authRole').value;
+  const users = load(LS.USERS, []);
+  let user = users.find(u=>u.name === name && u.role === role);
+  if(!user){
+    user = { id: uid('u'), name, role, wallet: role==='consumer' ? 100000 : 0, points:0, created:Date.now() };
+    if(role === 'restaurant'){
+      user.meta = { restName: document.getElementById('authRestName').value || name, lat: Number(document.getElementById('authLat').value) || pereira.lat, lng: Number(document.getElementById('authLng').value) || pereira.lng, image: document.getElementById('authImage').value || '' };
+      // create restaurant record linked to this user id
+      const rests = load(LS.RESTS, []);
+      rests.push({ id: user.id, name: user.meta.restName, lat: user.meta.lat, lng: user.meta.lng, neighborhood:'—', description:'', imageThumb: user.meta.image || '', imageLarge: user.meta.image || '' });
+      save(LS.RESTS, rests);
+    }
+    users.push(user);
+    save(LS.USERS, users);
+  }
+  save(LS.SESSION, { userId: user.id });
+  updatePanel();
+  bootstrap.Modal.getInstance(document.getElementById('modalLogin')).hide();
+});
+
+/* Panel update */
+function updatePanel(){
+  const sess = load(LS.SESSION);
+  const p = document.getElementById('panel-user');
+  if(!sess || !sess.userId){ p.innerText = 'Invitado'; return; }
+  const user = load(LS.USERS, []).find(u=>u.id===sess.userId);
+  p.innerText = user ? `${user.name} · ${user.role}` : 'Invitado';
+}
+
+/* Small helpers */
+function focusSearch(){ document.getElementById('searchTop').focus(); }
+document.getElementById('searchTop').addEventListener('input', () => renderOffers());
+function openCart(){ alert('Carrito demo: funcionalidad no implementada.'); }
+function showMapFull(){ if(map) map.setView([pereira.lat,pereira.lng],13); window.scrollTo({top:0,behavior:'smooth'}); }
+
+/* Demo helpers */
+function demoFill(){ // reload demo dataset (overwrites offers/rests)
+  // clear and re-init
+  localStorage.removeItem(LS.RESTS); localStorage.removeItem(LS.OFFERS);
+  ensureData();
+  renderOffers(); refreshMarkers(); updatePanel();
+  alert('Datos de ejemplo recargados con imágenes.');
+}
+
+/* Init */
+document.addEventListener('DOMContentLoaded', () => {
+  ensureData();
+  initMap();
+  renderOffers();
+  updatePanel();
+  // create a demo consumer session if none
+  if(!load(LS.SESSION)){
+    const users = load(LS.USERS, []);
+    let demo = users.find(u=>u.name === 'demo_consumer');
+    if(!demo){
+      demo = { id: uid('u'), name:'demo_consumer', role:'consumer', wallet:100000, points:0, created:Date.now() };
+      users.push(demo); save(LS.USERS, users);
+    }
+    save(LS.SESSION, { userId: demo.id });
+    updatePanel();
+  }
+});
+</script>
+</body>
+</html>
